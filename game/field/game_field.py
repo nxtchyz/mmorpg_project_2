@@ -124,6 +124,14 @@ class GameField:
         self._cells[from_y][from_x] = None
         self._cells[to_y][to_x] = unit
 
+    def interact(self, unit: Unit) -> int:
+        if self.get_unit(*unit.position) is not unit:
+            raise ValueError("Юнит отсутствует на поле")
+        obj = self.terrain_map.get_neutral_object_at(*unit.position)
+        if obj is None:
+            raise ValueError("На клетке нет нейтрального объекта")
+        return obj.interact(unit)
+
     def hit(self, attacker: Unit, target: Unit) -> int:
         for unit in (attacker, target):
             if self.get_unit(*unit.position) is not unit:

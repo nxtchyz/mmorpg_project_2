@@ -48,14 +48,23 @@ class Base(Observer):
             raise OverflowError("Достигнут лимит юнитов базы")
         unit, = self._field.populate(factory, kind, [(x, y)])
         self._units[unit.unit_id] = unit
+        unit.set_owner(self)
         unit.subscribe(self)
         unit.notify(UnitEvent(EventType.CREATED, unit.unit_id))
         return unit
 
     def remove_unit(self, unit_id: str) -> Unit:
         unit = self._units.pop(unit_id)
+        unit.set_owner(None)
         unit.unsubscribe(self)
         return unit
+
+    def receive_resources(self, unit: Unit, amount: int) -> None:
+        if self._units.get(unit.unit_id) is not unit or not unit.is_alive():
+            raise ValueError("Юнит не принадлежит базе или погиб")
+        if type(amount) is not int or amount < 0:
+            raise ValueError("Количество ресурсов должно быть неотрицательным целым числом")
+        self._resources += amount
 
     def on_unit_event(self, event: UnitEvent) -> None:
         if event.type is EventType.DESTROYED and event.unit_id in self._units:

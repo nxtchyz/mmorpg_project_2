@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 from uuid import uuid4
+from weakref import ReferenceType, ref
 
 from game.attributes.armor import Armor
 from game.attributes.attack import Attack
@@ -8,6 +10,10 @@ from game.attributes.health import Health
 
 from game.events.observable import Observable
 from game.events.unit_event import EventType, UnitEvent
+
+
+if TYPE_CHECKING:
+    from game.base.base import Base
 
 
 class Unit(Observable, ABC):
@@ -32,6 +38,8 @@ class Unit(Observable, ABC):
         self._health._on_damage = self._on_damage
         self._armor = armor
         self._attack = attack
+        self._owner: ReferenceType[Base] | None = None
+        self.finish_action()
         self._speed = speed
         self._attack_range = attack_range
         self._x = x
@@ -47,15 +55,15 @@ class Unit(Observable, ABC):
 
     @property
     def armor(self) -> Armor:
-        return self._armor
+        return Armor(self._armor.value + self._armor_bonus) if self._armor_bonus else self._armor
 
     @property
     def attack(self) -> Attack:
-        return self._attack
+        return Attack(self._attack.value + self._attack_bonus) if self._attack_bonus else self._attack
 
     @property
     def speed(self) -> int:
-        return self._speed
+        return self._speed + self._speed_bonus
 
     @property
     def attack_range(self) -> int:
@@ -77,16 +85,39 @@ class Unit(Observable, ABC):
         return max(abs(self._x - x), abs(self._y - y))
 
     def can_reach(self, x: int, y: int) -> bool:
-        return self.distance_to(x, y) <= self._speed
+        return self.distance_to(x, y) <= self.speed
 
     def move_to(self, x: int, y: int) -> None:
         self._check_coordinates(x, y)
         if not self.is_alive():
             raise ValueError(f"{self.get_type()} погиб и не может перемещаться")
         if not self.can_reach(x, y):
-            raise ValueError(f"{self.get_type()} не может пройти больше {self._speed} клеток за ход")
+            raise ValueError(f"{self.get_type()} не может пройти больше {self.speed} клеток за ход")
         self._x = x
         self._y = y
+        self.finish_action()
+
+    def set_owner(self, base: "Base | None") -> None:
+        self._owner = ref(base) if base is not None else None
+
+    def __getstate__(self) -> dict:
+        return {**self.__dict__, "_owner": None}
+
+    def collect(self, amount: int) -> None:
+        owner = self._owner() if self._owner else None
+        if owner is None:
+            raise ValueError("Для сбора ресурсов нужна база")
+        owner.receive_resources(self, amount)
+
+    def empower(self, *, armor: int = 0, attack: int = 0, speed: int = 0) -> None:
+        if any(type(value) is not int or value < 0 for value in (armor, attack, speed)):
+            raise ValueError("Бонусы должны быть неотрицательными целыми числами")
+        self._armor_bonus = armor
+        self._attack_bonus = attack
+        self._speed_bonus = speed
+
+    def finish_action(self) -> None:
+        self._armor_bonus = self._attack_bonus = self._speed_bonus = 0
 
     def is_alive(self) -> bool:
         return not self._health.is_zero()
@@ -111,8 +142,10 @@ class Unit(Observable, ABC):
             raise ValueError(f"{target.get_type()} уже погиб")
         if self.distance_to(target.x, target.y) > self._attack_range:
             raise ValueError(f"{target.get_type()} вне дальности атаки")
-        damage = self._attack.calculate_damage(Armor(target.armor.value + defense_bonus))
-        return target.take_damage(damage)
+        damage = self.attack.calculate_damage(Armor(target.armor.value + defense_bonus))
+        lost = target.take_damage(damage)
+        self.finish_action()
+        return lost
 
     @staticmethod
     def _check_coordinates(x: int, y: int) -> None:
@@ -139,5 +172,5 @@ class Unit(Observable, ABC):
         return (
             f"{self.get_type()} [{self.get_symbol()}] ({self._x}, {self._y}) "
             f"HP {self._health.value}/{self._health.max_value} "
-            f"ARM {self._armor.value} ATK {self._attack.value}"
+            f"ARM {self.armor.value} ATK {self.attack.value}"
         )

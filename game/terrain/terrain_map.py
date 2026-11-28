@@ -1,3 +1,4 @@
+from game.objects.neutral_object import NeutralObject
 from game.terrain.plain import Plain
 from game.terrain.terrain import Terrain
 
@@ -9,9 +10,22 @@ class TerrainMap:
     def __init__(self, width: int, height: int) -> None:
         if width <= 0 or height <= 0:
             raise ValueError("Размеры карты должны быть положительными")
+        self._objects: dict[tuple[int, int], NeutralObject] = {}
         self._width = width
         self._height = height
         self._cells = [[Plain() for _ in range(width)] for _ in range(height)]
+
+    def place_neutral_object(self, x: int, y: int, obj: NeutralObject) -> None:
+        self._check_inside(x, y)
+        if not isinstance(obj, NeutralObject):
+            raise TypeError("Ожидался нейтральный объект")
+        if (x, y) in self._objects or obj in self._objects.values():
+            raise ValueError("Клетка занята объектом или объект уже размещён")
+        self._objects[x, y] = obj
+
+    def get_neutral_object_at(self, x: int, y: int) -> NeutralObject | None:
+        self._check_inside(x, y)
+        return self._objects.get((x, y))
 
     def get_terrain(self, x: int, y: int) -> Terrain:
         self._check_inside(x, y)
