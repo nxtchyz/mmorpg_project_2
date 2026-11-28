@@ -1,7 +1,9 @@
 from collections.abc import Iterable
+from copy import deepcopy
 
 from game.factories.unit_factory import UnitFactory
 from game.field.game_field_iterator import GameFieldIterator
+from game.terrain.terrain_map import TerrainMap
 from game.units.unit import Unit
 from game.units.unit_kind import UnitKind
 
@@ -15,6 +17,7 @@ class GameField:
         self._width = width
         self._height = height
         self._max_units = max_units
+        self._terrain_map = TerrainMap(width, height)
         self._cells = self._empty_cells(width, height)
         self._count = 0
 
@@ -36,6 +39,10 @@ class GameField:
     def max_units(self) -> int:
         return self._max_units
 
+    @property
+    def terrain_map(self) -> TerrainMap:
+        return self._terrain_map
+
     def is_inside(self, x: int, y: int) -> bool:
         return 0 <= x < self._width and 0 <= y < self._height
 
@@ -52,6 +59,8 @@ class GameField:
             raise ValueError(f"Клетка ({x}, {y}) уже занята")
         if self.is_full():
             raise OverflowError(f"На поле уже максимум юнитов: {self._max_units}")
+        if not self.terrain_map.get_terrain(x, y).can_enter(unit):
+            raise ValueError("Юнит не может войти в эту клетку")
         if any(existing.unit_id == unit.unit_id for existing in self):
             raise ValueError("Юнит с таким ID уже есть на поле")
         self._cells[y][x] = unit
@@ -74,8 +83,17 @@ class GameField:
             if not self.is_free(x, y):
                 raise ValueError(f"Клетка ({x}, {y}) занята или за пределами поля")
         units = [factory.create_unit(kind, x, y) for x, y in positions]
+        ids = {existing.unit_id for existing in self}
+        for unit, position in zip(units, positions):
+            if unit.position != position or unit.unit_id in ids:
+                raise ValueError("Фабрика вернула неверную позицию или повторный ID")
+            if not self.terrain_map.get_terrain(*position).can_enter(unit):
+                raise ValueError("Юнит не может войти в эту клетку")
+            ids.add(unit.unit_id)
         for unit in units:
-            self.add_unit(unit)
+            x, y = unit.position
+            self._cells[y][x] = unit
+        self._count += len(units)
         return units
 
     def remove_unit(self, x: int, y: int) -> Unit:
@@ -97,9 +115,21 @@ class GameField:
         self._check_inside(to_x, to_y)
         if not self.is_free(to_x, to_y):
             raise ValueError(f"Клетка ({to_x}, {to_y}) уже занята")
+        terrain = self.terrain_map.get_terrain(to_x, to_y)
+        if not terrain.can_enter(unit):
+            raise ValueError("Юнит не может войти в эту клетку")
+        if unit.distance_to(to_x, to_y) > terrain.movement_range(unit):
+            raise ValueError("Клетка вне дальности хода по этому ландшафту")
         unit.move_to(to_x, to_y)
         self._cells[from_y][from_x] = None
         self._cells[to_y][to_x] = unit
+
+    def hit(self, attacker: Unit, target: Unit) -> int:
+        for unit in (attacker, target):
+            if self.get_unit(*unit.position) is not unit:
+                raise ValueError("Участник боя отсутствует на поле")
+        terrain = self.terrain_map.get_terrain(*target.position)
+        return attacker.hit(target, defense_bonus=terrain.defense_bonus(target))
 
     def size(self) -> int:
         return self._count
@@ -113,8 +143,10 @@ class GameField:
 
     def copy(self) -> "GameField":
         field = GameField(self._width, self._height, self._max_units)
+        field._terrain_map = deepcopy(self._terrain_map)
         for unit in self:
-            field.add_unit(unit.clone())
+            field._cells[unit.y][unit.x] = unit.clone()
+            field._count += 1
         return field
 
     def assign(self, other: "GameField") -> None:
@@ -125,6 +157,8 @@ class GameField:
     def move_from(self, other: "GameField") -> None:
         if other is self:
             return
+        self._terrain_map = other._terrain_map
+        other._terrain_map = TerrainMap(other.width, other.height)
         self._width = other._width
         self._height = other._height
         self._max_units = other._max_units

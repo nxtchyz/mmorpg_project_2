@@ -1,3 +1,6 @@
+from collections.abc import Callable
+
+
 class Health:
     def __init__(self, value: int, max_value: int | None = None) -> None:
         if max_value is None:
@@ -8,6 +11,7 @@ class Health:
             raise ValueError("Максимальное здоровье должно быть положительным")
         if not 0 <= value <= max_value:
             raise ValueError("Здоровье должно быть в диапазоне от 0 до максимального")
+        self._on_damage: Callable[[int], None] | None = None
         self._value = value
         self._max_value = max_value
 
@@ -23,6 +27,8 @@ class Health:
         self._check_amount(amount)
         lost = min(amount, self._value)
         self._value -= lost
+        if lost and self._on_damage is not None:
+            self._on_damage(lost)
         return lost
 
     def increase(self, amount: int) -> int:

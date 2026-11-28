@@ -2,6 +2,9 @@ from game.terrain.plain import Plain
 from game.terrain.terrain import Terrain
 
 
+from game.terrain.terrain_proxy import TerrainProxy
+
+
 class TerrainMap:
     def __init__(self, width: int, height: int) -> None:
         if width <= 0 or height <= 0:
@@ -12,7 +15,7 @@ class TerrainMap:
 
     def get_terrain(self, x: int, y: int) -> Terrain:
         self._check_inside(x, y)
-        return self._cells[y][x]
+        return TerrainProxy(self._cells[y][x])
 
     def set_terrain(self, x: int, y: int, terrain: Terrain) -> None:
         self._check_inside(x, y)

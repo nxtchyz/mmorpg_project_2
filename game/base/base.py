@@ -1,12 +1,14 @@
 from game.attributes.armor import Armor
 from game.attributes.health import Health
+from game.events.observer import Observer
+from game.events.unit_event import EventType, UnitEvent
 from game.factories.unit_factory import UnitFactory
 from game.field.game_field import GameField
 from game.units.unit import Unit
 from game.units.unit_kind import UnitKind
 
 
-class Base:
+class Base(Observer):
     def __init__(
         self, field: GameField, max_units: int, health: int = 300,
         defense_level: int = 10, resources: int = 0,
@@ -46,7 +48,15 @@ class Base:
             raise OverflowError("Достигнут лимит юнитов базы")
         unit, = self._field.populate(factory, kind, [(x, y)])
         self._units[unit.unit_id] = unit
+        unit.subscribe(self)
+        unit.notify(UnitEvent(EventType.CREATED, unit.unit_id))
         return unit
 
     def remove_unit(self, unit_id: str) -> Unit:
-        return self._units.pop(unit_id)
+        unit = self._units.pop(unit_id)
+        unit.unsubscribe(self)
+        return unit
+
+    def on_unit_event(self, event: UnitEvent) -> None:
+        if event.type is EventType.DESTROYED and event.unit_id in self._units:
+            self.remove_unit(event.unit_id)

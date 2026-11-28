@@ -6,7 +6,11 @@ from game.attributes.attack import Attack
 from game.attributes.health import Health
 
 
-class Unit(ABC):
+from game.events.observable import Observable
+from game.events.unit_event import EventType, UnitEvent
+
+
+class Unit(Observable, ABC):
     def __init__(
         self,
         health: Health,
@@ -23,7 +27,9 @@ class Unit(ABC):
             raise ValueError("Дальность атаки должна быть положительной")
         self._check_coordinates(x, y)
         self._unit_id = uuid4().hex
+        super().__init__()
         self._health = health
+        self._health._on_damage = self._on_damage
         self._armor = armor
         self._attack = attack
         self._speed = speed
@@ -90,7 +96,13 @@ class Unit(ABC):
             raise ValueError("Урон не может быть отрицательным")
         return self._health.decrease(damage)
 
-    def hit(self, target: "Unit") -> int:
+    def _on_damage(self, lost: int) -> None:
+        destroyed = self._health.is_zero()
+        self.notify(UnitEvent(EventType.DAMAGED, self.unit_id, lost))
+        if destroyed:
+            self.notify(UnitEvent(EventType.DESTROYED, self.unit_id, lost))
+
+    def hit(self, target: "Unit", *, defense_bonus: int = 0) -> int:
         if target is self:
             raise ValueError("Юнит не может атаковать сам себя")
         if not self.is_alive():
@@ -99,7 +111,7 @@ class Unit(ABC):
             raise ValueError(f"{target.get_type()} уже погиб")
         if self.distance_to(target.x, target.y) > self._attack_range:
             raise ValueError(f"{target.get_type()} вне дальности атаки")
-        damage = self._attack.calculate_damage(target.armor)
+        damage = self._attack.calculate_damage(Armor(target.armor.value + defense_bonus))
         return target.take_damage(damage)
 
     @staticmethod

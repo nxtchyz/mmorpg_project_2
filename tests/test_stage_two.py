@@ -5,7 +5,7 @@ from game.factories.cavalry_factory import CavalryFactory
 from game.factories.infantry_factory import InfantryFactory
 from game.field.game_field import GameField
 from game.terrain.forest import Forest
-from game.terrain.plain import Plain
+from game.terrain.terrain_proxy import TerrainProxy
 from game.terrain.swamp import Swamp
 from game.terrain.terrain_map import TerrainMap
 from game.units.unit_kind import UnitKind
@@ -54,8 +54,10 @@ class TerrainTests(unittest.TestCase):
     def test_map_coordinates(self):
         terrain_map = TerrainMap(4, 2)
         terrain_map.set_terrain(3, 1, Swamp())
-        self.assertIsInstance(terrain_map.get_terrain(3, 1), Swamp)
-        self.assertIsInstance(terrain_map.get_terrain(3, 0), Plain)
+        unit = InfantryFactory().create_unit(UnitKind.SWORDSMAN)
+        self.assertIsInstance(terrain_map.get_terrain(3, 1), TerrainProxy)
+        self.assertEqual(terrain_map.get_terrain(3, 1).speed_multiplier(unit), 0.5)
+        self.assertEqual(terrain_map.get_terrain(3, 0).speed_multiplier(unit), 1)
         for x, y in [(-1, 0), (0, -1), (4, 0), (0, 2)]:
             with self.subTest(x=x, y=y), self.assertRaises(IndexError):
                 terrain_map.get_terrain(x, y)
@@ -63,7 +65,7 @@ class TerrainTests(unittest.TestCase):
     def test_terrain_rules(self):
         unit = InfantryFactory().create_unit(UnitKind.SWORDSMAN)
         rider = CavalryFactory().create_unit(UnitKind.CATAPHRACT)
-        self.assertEqual(Plain().speed_multiplier(unit), 1)
+        self.assertEqual(TerrainMap(1, 1).get_terrain(0, 0).speed_multiplier(unit), 1)
         self.assertFalse(Forest().can_enter(rider))
         self.assertTrue(Forest().can_enter(unit))
         self.assertEqual(Swamp().movement_range(rider), 2)
