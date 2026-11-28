@@ -1,180 +1,99 @@
-from copy import deepcopy
+import argparse
 
-from game.attributes.attack import Attack
+from game.base.base import Base
+from game.events.observer import Observer
+from game.events.unit_event import UnitEvent
 from game.factories.archer_factory import ArcherFactory
 from game.factories.cavalry_factory import CavalryFactory
 from game.factories.infantry_factory import InfantryFactory
-from game.factories.unit_factory import UnitFactory
 from game.field.game_field import GameField
+from game.objects.altar import Altar
+from game.objects.energy_source import EnergySource
+from game.objects.trap import Trap
+from game.objects.treasure_chest import TreasureChest
+from game.terrain.forest import Forest
+from game.terrain.swamp import Swamp
 from game.units.unit_kind import UnitKind
 
-infantry_factory = InfantryFactory()
-archer_factory = ArcherFactory()
-cavalry_factory = CavalryFactory()
-factories: list[UnitFactory] = [infantry_factory, archer_factory, cavalry_factory]
 
-
-def title(text: str) -> None:
-    print(f"\n=== {text} ===")
-
-
-def build_field() -> GameField:
-    field = GameField(12, 8, 10)
-    field.populate(infantry_factory, UnitKind.SWORDSMAN, [(1, 2), (1, 4)])
-    field.populate(infantry_factory, UnitKind.SPEARMAN, [(2, 3)])
-    field.populate(archer_factory, UnitKind.LIGHT_ARCHER, [(0, 1), (0, 5)])
-    field.populate(archer_factory, UnitKind.HEAVY_ARCHER, [(0, 3)])
-    field.populate(cavalry_factory, UnitKind.CATAPHRACT, [(9, 2), (9, 5)])
-    field.populate(cavalry_factory, UnitKind.HORSE_ARCHER, [(10, 3)])
-    return field
-
-
-def scenario_factories() -> None:
-    title("Фабрики юнитов")
-    for factory in factories:
-        print(type(factory).__name__)
-        for kind in factory.supported_kinds():
-            unit = factory.create_unit(kind)
-            print(f"  {unit.get_category():<8} | {unit.get_type():<15} [{unit.get_symbol()}]")
-    try:
-        infantry_factory.create_unit(UnitKind.CATAPHRACT)
-    except ValueError as error:
-        print(f"Ошибка: {error}")
-
-
-def scenario_populate() -> None:
-    title("1. Создание поля и наполнение через фабрики")
-    field = build_field()
-    print(field)
-    print(f"Юнитов на поле: {field.size()} из {field.max_units}")
-
-    field.populate(cavalry_factory, UnitKind.HORSE_ARCHER, [(11, 7)])
-    print(f"Добавлен ещё один конный лучник, поле заполнено: {field.is_full()}")
-    try:
-        field.populate(infantry_factory, UnitKind.SWORDSMAN, [(5, 5)])
-    except OverflowError as error:
-        print(f"Ошибка: {error}")
-    try:
-        field.populate(archer_factory, UnitKind.CATAPHRACT, [(5, 5)])
-    except ValueError as error:
-        print(f"Ошибка: {error}")
-    try:
-        field.get_unit(20, 20)
-    except IndexError as error:
-        print(f"Ошибка: {error}")
-
-
-def scenario_deep_copy() -> None:
-    title("2. Глубокое копирование поля")
-    original = build_field()
-    duplicate = original.copy()
-
-    duplicate.get_unit(1, 2).take_damage(100)
-    duplicate.remove_unit(9, 5)
-    duplicate.move_unit(9, 2, 6, 2)
-
-    print("Оригинал:")
-    print(original)
-    print("Копия после изменений:")
-    print(duplicate)
-    print(f"Юнитов в оригинале: {original.size()}, в копии: {duplicate.size()}")
-    print(f"Мечник (1, 2) в оригинале: {original.get_unit(1, 2).health.value} HP")
-    print(f"Мечник (1, 2) в копии:     {duplicate.get_unit(1, 2).health.value} HP")
-    print(f"Есть общие юниты: {any(a is b for a in original for b in duplicate)}")
-
-    standard = deepcopy(original)
-    print(f"copy.deepcopy тоже даёт независимую копию: {standard.get_unit(9, 2) is not original.get_unit(9, 2)}")
-
-
-def scenario_move() -> None:
-    title("3. Перемещение поля (передача владения)")
-    source = build_field()
-    first_unit = source.get_unit(0, 1)
-
-    target = GameField.from_moved(source)
-    print(f"from_moved: в новом поле {target.size()} юнитов, старое пустое: {source.empty()}")
-    print(f"Юниты не копировались, а перешли: {target.get_unit(0, 1) is first_unit}")
-
-    other = GameField(5, 5, 3)
-    other.move_from(target)
-    print(f"move_from: поле стало {other.width}x{other.height}, юнитов {other.size()}, источник пустой: {target.empty()}")
-
-    snapshot = GameField(3, 3, 1)
-    snapshot.assign(other)
-    snapshot.remove_unit(0, 1)
-    print(f"assign: у копии {snapshot.size()} юнитов, у исходного поля осталось {other.size()}")
-
-
-def scenario_iteration() -> GameField:
-    title("4. Обход итератором: массовое действие")
-    field = build_field()
-    volley = Attack(75)
-    print(f"Залп по всему полю силой {volley.value}:")
-    for unit in field:
-        lost = unit.take_damage(volley.calculate_damage(unit.armor))
-        position = f"({unit.x}, {unit.y})"
-        print(f"  {unit.get_type():<15} {position:<8} -{lost:>2} HP, осталось {unit.health.value}")
-
-    iterator = iter(field)
-    alive = 0
-    while iterator.has_next():
-        if iterator.next().is_alive():
-            alive += 1
-    print(f"Выживших (подсчёт через has_next/next): {alive} из {field.size()}")
-    return field
-
-
-def scenario_remove_during_iteration(field: GameField) -> None:
-    title("5. Удаление во время итерации")
-    for unit in field:
-        if not unit.is_alive():
-            field.remove_unit(unit.x, unit.y)
-            print(f"  Убран погибший: {unit.get_type()} ({unit.x}, {unit.y})")
-    print(field)
-    print(f"Осталось юнитов: {field.size()}")
-
-
-def scenario_battle() -> None:
-    title("6. Бой на поле")
-    field = GameField(10, 5, 4)
-    archer = field.populate(archer_factory, UnitKind.LIGHT_ARCHER, [(1, 2)])[0]
-    cataphract = field.populate(cavalry_factory, UnitKind.CATAPHRACT, [(8, 2)])[0]
-    print(field)
-
-    turn = 1
-    while archer.is_alive() and cataphract.is_alive():
-        if archer.distance_to(cataphract.x, cataphract.y) <= archer.attack_range:
-            print(f"Ход {turn}: {archer.get_type()} стреляет, урон {archer.hit(cataphract)}")
-        if archer.distance_to(cataphract.x, cataphract.y) > cataphract.attack_range:
-            to_x = max(archer.x + 1, cataphract.x - cataphract.speed)
-            field.move_unit(cataphract.x, cataphract.y, to_x, cataphract.y)
-            print(f"Ход {turn}: {cataphract.get_type()} скачет на ({cataphract.x}, {cataphract.y})")
-        else:
-            print(f"Ход {turn}: {cataphract.get_type()} атакует, урон {cataphract.hit(archer)}")
-        turn += 1
-
-    for unit in field:
-        if not unit.is_alive():
-            field.remove_unit(unit.x, unit.y)
-    print(field)
-    winner = next(iter(field))
-    print(f"Победитель: {winner}")
-
-    try:
-        field.move_unit(winner.x, winner.y, 9, 4)
-    except ValueError as error:
-        print(f"Ошибка: {error}")
+class BattleLog(Observer):
+    def on_unit_event(self, event: UnitEvent) -> None:
+        print(f"  {event.type.value}: урон {event.damage}")
 
 
 def main() -> None:
-    scenario_factories()
-    scenario_populate()
-    scenario_deep_copy()
-    scenario_move()
-    field = scenario_iteration()
-    scenario_remove_during_iteration(field)
-    scenario_battle()
+    field = GameField(8, 3, 5)
+    base = Base(field, 3, position=(0, 0))
+    infantry = InfantryFactory()
+    sword = base.create_unit(infantry, UnitKind.SWORDSMAN, 1, 0)
+    archer = base.create_unit(ArcherFactory(), UnitKind.LIGHT_ARCHER, 1, 1)
+    rider = base.create_unit(CavalryFactory(), UnitKind.CATAPHRACT, 4, 0)
+    print("=== 1. База и фабрики ===")
+    print(field)
+    print(f"База: {base.health.value} HP, защита {base.defense_level}, войска {base.size()}/{base.max_units}")
+
+    print("\n=== 2. Проверка местности ===")
+    terrain = field.terrain_map
+    terrain.set_terrain(3, 0, Forest())
+    terrain.set_terrain(6, 0, Swamp())
+    for x in (4, 3, 6):
+        cell = terrain.get_terrain(x, 0)
+        print(f"Клетка ({x}, 0): проход {cell.can_enter(rider)}, скорость ×{cell.speed_multiplier(rider)}")
+    try:
+        field.move_unit(4, 0, 3, 0)
+    except ValueError as error:
+        print(f"{error}. Катафракт остался на {rider.position}")
+    field.move_unit(4, 0, 6, 0)
+    print(f"Ход в болото: {rider.position}")
+
+    print("\n=== 3. Четыре объекта ===")
+    for x, y, obj in [(1, 0, TreasureChest()), (2, 0, Trap()), (2, 1, Altar()), (3, 1, EnergySource())]:
+        terrain.place_neutral_object(x, y, obj)
+    print(f"Сундук: +{field.interact(sword)}, повторно +{field.interact(sword)}, в казне {base.resources}")
+    field.move_unit(1, 0, 2, 0)
+    print(f"Ловушка: −{field.interact(sword)} HP")
+    field.move_unit(2, 0, 2, 1)
+    field.interact(sword)
+    field.interact(sword)
+    print(f"Мечник дважды у алтаря: броня {sword.armor.value}")
+    field.move_unit(2, 1, 3, 1)
+    print(f"Источник: +{field.interact(sword)} HP, после хода броня {sword.armor.value}")
+    field.move_unit(1, 1, 2, 1)
+    field.interact(archer)
+    print(f"Лучник у того же алтаря: атака {archer.attack.value}")
+    print(f"Выстрел: урон {field.hit(archer, sword)}, после выстрела атака {archer.attack.value}")
+    field.move_unit(2, 1, 1, 1)
+    field.move_unit(6, 0, 2, 1)
+    field.interact(rider)
+    print(f"Катафракт у того же алтаря: скорость {rider.speed}")
+
+    print("\n=== 4. Бой и уведомления базы ===")
+    log = BattleLog()
+    sword.subscribe(log)
+    while sword.is_alive():
+        field.hit(rider, sword)
+    print(f"После гибели: {base.size()}/{base.max_units}; повторный урон {sword.take_damage(10)}")
+    field.remove_unit(*sword.position)
+    base.create_unit(infantry, UnitKind.SPEARMAN, 3, 1)
+    base.remove_unit(archer.unit_id)
+    archer.take_damage(archer.health.value)
+    print(f"После пополнения и ручной отписки лучника: {base.size()}/{base.max_units}")
+    field.remove_unit(*archer.position)
+
+    print("\n=== 5. Снимок и обход поля ===")
+    snapshot = field.copy()
+    snapshot.get_unit(*rider.position).take_damage(10)
+    print(f"HP катафракта: оригинал {rider.health.value}, снимок {snapshot.get_unit(*rider.position).health.value}")
+    for unit in field:
+        print(unit)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lab1", action="store_true", help="сценарии первой лабораторной")
+    if parser.parse_args().lab1:
+        from demo_lab1 import main as run_lab1
+
+        run_lab1()
+    else:
+        main()

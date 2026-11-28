@@ -100,6 +100,11 @@ class Unit(Observable, ABC):
     def set_owner(self, base: "Base | None") -> None:
         self._owner = ref(base) if base is not None else None
 
+    def leave_base(self) -> None:
+        owner = self._owner() if self._owner else None
+        if owner is not None:
+            owner.remove_unit(self.unit_id)
+
     def __getstate__(self) -> dict:
         return {**self.__dict__, "_owner": None}
 

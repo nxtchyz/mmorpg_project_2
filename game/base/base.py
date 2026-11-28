@@ -11,7 +11,7 @@ from game.units.unit_kind import UnitKind
 class Base(Observer):
     def __init__(
         self, field: GameField, max_units: int, health: int = 300,
-        defense_level: int = 10, resources: int = 0,
+        defense_level: int = 10, resources: int = 0, *, position: tuple[int, int] | None = None,
     ) -> None:
         if not isinstance(max_units, int) or not isinstance(resources, int):
             raise TypeError("Лимит и ресурсы должны быть целыми числами")
@@ -23,6 +23,7 @@ class Base(Observer):
         self._max_units = max_units
         self._resources = resources
         self._units: dict[str, Unit] = {}
+        field._register_base(self, position)
 
     @property
     def health(self) -> Health:
@@ -44,6 +45,8 @@ class Base(Observer):
         return len(self._units)
 
     def create_unit(self, factory: UnitFactory, kind: UnitKind, x: int, y: int) -> Unit:
+        if self._field is None:
+            raise ValueError("База снята с поля")
         if self.size() >= self._max_units:
             raise OverflowError("Достигнут лимит юнитов базы")
         unit, = self._field.populate(factory, kind, [(x, y)])
@@ -65,6 +68,11 @@ class Base(Observer):
         if type(amount) is not int or amount < 0:
             raise ValueError("Количество ресурсов должно быть неотрицательным целым числом")
         self._resources += amount
+
+    def _detach(self) -> None:
+        for unit_id in tuple(self._units):
+            self.remove_unit(unit_id)
+        self._field = None
 
     def on_unit_event(self, event: UnitEvent) -> None:
         if event.type is EventType.DESTROYED and event.unit_id in self._units:
