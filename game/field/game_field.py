@@ -52,6 +52,8 @@ class GameField:
             raise ValueError(f"Клетка ({x}, {y}) уже занята")
         if self.is_full():
             raise OverflowError(f"На поле уже максимум юнитов: {self._max_units}")
+        if any(existing.unit_id == unit.unit_id for existing in self):
+            raise ValueError("Юнит с таким ID уже есть на поле")
         self._cells[y][x] = unit
         self._count += 1
 

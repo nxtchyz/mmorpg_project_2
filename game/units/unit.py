@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from uuid import uuid4
 
 from game.attributes.armor import Armor
 from game.attributes.attack import Attack
@@ -21,6 +22,7 @@ class Unit(ABC):
         if attack_range <= 0:
             raise ValueError("Дальность атаки должна быть положительной")
         self._check_coordinates(x, y)
+        self._unit_id = uuid4().hex
         self._health = health
         self._armor = armor
         self._attack = attack
@@ -28,6 +30,10 @@ class Unit(ABC):
         self._attack_range = attack_range
         self._x = x
         self._y = y
+
+    @property
+    def unit_id(self) -> str:
+        return self._unit_id
 
     @property
     def health(self) -> Health:
