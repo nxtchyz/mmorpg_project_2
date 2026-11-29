@@ -6,26 +6,89 @@
 
 ## Архитектура
 
+### Поле, база и события
+
 ```mermaid
 classDiagram
+    class GameField {
+        +move_unit(from_x, from_y, to_x, to_y)
+    }
+    class Base {
+        +create_unit(factory, kind, x, y)
+    }
+    class Unit {
+        +hit(target)
+    }
+    class TerrainMap {
+        +get_terrain(x, y)
+    }
+    class UnitFactory
+    class Observer {
+        +on_unit_event(event)
+    }
+    class Observable {
+        +subscribe(observer)
+    }
+    class UnitEvent
+    class Infantry
+    class Archer
+    class Cavalry
     GameField o-- Base
     GameField o-- Unit
     GameField *-- TerrainMap
-    Base --> UnitFactory : создаёт войска
-    Base --> Unit : учитывает по ID
+    Base --> UnitFactory
+    Base --> Unit
     Observer <|-- Base
     Observable <|-- Unit
-    Observable --> Observer : уведомляет
+    Observable --> Observer
     Observable --> UnitEvent
     Unit <|-- Infantry
     Unit <|-- Archer
     Unit <|-- Cavalry
-    TerrainMap --> TerrainProxy : возвращает
+```
+
+### Ландшафт и прокси
+
+```mermaid
+classDiagram
+    class TerrainMap {
+        +get_terrain(x, y)
+    }
+    class TerrainProxy {
+        +can_enter(unit)
+    }
+    class Terrain
+    class Plain
+    class Forest
+    class Swamp
+    TerrainMap --> TerrainProxy
     Terrain <|-- TerrainProxy
-    TerrainProxy --> Terrain : делегирует
+    TerrainProxy --> Terrain
     Terrain <|-- Plain
     Terrain <|-- Forest
     Terrain <|-- Swamp
+```
+
+### Нейтральные объекты и стратегии
+
+```mermaid
+classDiagram
+    class TerrainMap {
+        +get_terrain(x, y)
+    }
+    class NeutralObject {
+        +interact(unit)
+    }
+    class TreasureChest
+    class Trap
+    class EnergySource
+    class Altar
+    class InteractionStrategy {
+        +apply(unit)
+    }
+    class ArmorBlessing
+    class AttackBlessing
+    class SpeedBlessing
     TerrainMap o-- NeutralObject
     NeutralObject <|-- TreasureChest
     NeutralObject <|-- Trap
